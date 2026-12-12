@@ -3,6 +3,7 @@ import {
   createAnonymousAttachmentFetchData,
   createTeamsAttachment,
   createTeamsGraphAttachment,
+  createTeamsGraphInlineImage,
   rehydrateTeamsAttachment,
   type TeamsAttachmentFetchers,
   toTeamsOutboundAttachments,
@@ -88,6 +89,26 @@ describe("Teams attachments", () => {
     expect(fetchGraphFile).toHaveBeenCalledWith(url);
     expect(transfer).not.toHaveBeenCalled();
     expect(fetchAuthenticated).not.toHaveBeenCalled();
+  });
+
+  it("uses the hosted content fetcher for pasted images after rehydration", async () => {
+    const url =
+      "https://graph.microsoft.com/v1.0/chats/c/messages/m/hostedContents/a/$value";
+    const fetchers = createFetchers(vi.fn());
+    const image = createTeamsGraphInlineImage(url, fetchers);
+    const { fetchData: _fetchData, ...stored } = image;
+    expect(stored.fetchMetadata).toEqual({ url, auth: "graph-hosted-content" });
+    expect(fetchers.fetchGraphHostedContent).not.toHaveBeenCalled();
+
+    const fetchGraphHostedContent = vi.fn(async () => PNG_BYTES);
+    const restored = rehydrateTeamsAttachment(stored, {
+      ...fetchers,
+      fetchGraphHostedContent,
+    });
+    await expect(restored.fetchData?.()).resolves.toEqual(PNG_BYTES);
+    expect(fetchGraphHostedContent).toHaveBeenCalledWith(url);
+    expect(fetchers.fetchGraphFile).not.toHaveBeenCalled();
+    expect(fetchers.fetchAuthenticated).not.toHaveBeenCalled();
   });
 
   it("keeps non-file Graph attachments as metadata only", () => {
